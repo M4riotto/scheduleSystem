@@ -1,16 +1,13 @@
 "use server";
 
-import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
 import { requireAdmin } from "@/lib/auth-guards";
 import { runAction, BusinessError } from "@/lib/actions";
-import { companySchema, contactSchema } from "@/lib/validation/schemas";
+import { companySchema, contactSchema, createCompanySchema } from "@/lib/validation/schemas";
 import { idSchema } from "@/lib/validation/common";
 import { normalizePhoneForDatabase } from "@/lib/utils/masks";
-import { emailService } from "@/lib/services/email/service";
-import { sendAccessCredentials } from "@/lib/whatsapp/messages";
+import { describeAccess, provisionPortalAccess, type AccessResult } from "@/lib/services/access/service";
 
 function revalidateCompany(companyId?: string) {
   revalidatePath("/clientes");
@@ -26,16 +23,57 @@ async function ensureUniqueDocument(document: string | undefined, ignoreId?: str
 }
 
 export async function createCompanyAction(input: unknown) {
-  return runAction(async () => {
-    await requireAdmin();
-    const data = companySchema.parse(input);
-    await ensureUniqueDocument(data.document);
-    const company = await prisma.company.create({
-      data: { ...data, phone: data.phone ? normalizePhoneForDatabase(data.phone) : undefined },
-    });
-    revalidateCompany();
-    return { id: company.id };
-  }, "Cliente cadastrado.");
+  return runAction(
+    async () => {
+      await requireAdmin();
+      const { contactName, contactEmail, contactPhone, sendAccess, ...data } = createCompanySchema.parse(input);
+      await ensureUniqueDocument(data.document);
+
+      // Responsável: herda os dados da empresa quando não informados
+      const email = contactEmail ?? data.email;
+      const phone = contactPhone ?? data.phone;
+      if (sendAccess && !email) {
+        throw new BusinessError("Informe o e-mail do responsável (ou da empresa) para enviar o acesso ao portal.");
+      }
+      if (email) {
+        await ensureEmailFree(email);
+        const user = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+        if (user?.role === "ADMIN") throw new BusinessError("Este e-mail pertence a um administrador.");
+      }
+
+      const company = await prisma.company.create({
+        data: { ...data, phone: data.phone ? normalizePhoneForDatabase(data.phone) : undefined },
+      });
+
+      let contactId: string | null = null;
+      if (email) {
+        const contact = await prisma.contact.create({
+          data: {
+            companyId: company.id,
+            name: contactName ?? data.name,
+            email,
+            phone: phone ? normalizePhoneForDatabase(phone) : null,
+            isPrimary: true,
+            receivesWhatsapp: true,
+          },
+        });
+        contactId = contact.id;
+      }
+
+      let access: AccessResult | null = null;
+      if (contactId && sendAccess) {
+        // O cliente já foi salvo: se o envio falhar, o admin pode reenviar pelo botão da chave
+        access = await provisionPortalAccess(contactId).catch((error) => {
+          console.error("[clientes] Falha ao liberar acesso:", error);
+          return { email: false, whatsapp: false, temporaryPassword: null };
+        });
+      }
+
+      revalidateCompany();
+      return { id: company.id, access };
+    },
+    (result) => (result.access ? `Cliente cadastrado. ${describeAccess(result.access)}` : "Cliente cadastrado."),
+  );
 }
 
 export async function updateCompanyAction(companyId: unknown, input: unknown) {
@@ -140,62 +178,19 @@ export async function deleteContactAction(contactId: unknown) {
   }, "Contato excluído.");
 }
 
-/** Gera senha temporária forte: 12 caracteres com letras e números */
-function temporaryPassword(): string {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
-  const bytes = crypto.randomBytes(12);
-  let password = Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("");
-  if (!/\d/.test(password)) password = password.slice(0, 11) + "7";
-  return password;
-}
-
-/** Libera (ou reenvia) acesso ao portal: cria/reseta o usuário e envia por WhatsApp + e-mail */
+/** Libera (ou reenvia) acesso ao portal: cria/reseta o login e envia por e-mail + WhatsApp */
 export async function grantPortalAccessAction(contactId: unknown) {
-  return runAction(async () => {
-    await requireAdmin();
-    const id = idSchema.parse(contactId);
-    const contact = await prisma.contact.findUnique({ where: { id } });
-    if (!contact) throw new BusinessError("Contato não encontrado.");
-
-    const password = temporaryPassword();
-    const ctx = await auth.$context;
-    const passwordHash = await ctx.password.hash(password);
-
-    let userId = contact.userId;
-    const existingUser = await prisma.user.findUnique({ where: { email: contact.email } });
-    if (existingUser && existingUser.id !== userId) {
-      if (existingUser.role === "ADMIN") throw new BusinessError("Este e-mail pertence a um administrador.");
-      const linked = await prisma.contact.findUnique({ where: { userId: existingUser.id } });
-      if (linked && linked.id !== contact.id) throw new BusinessError("Este e-mail já está vinculado a outro contato.");
-      userId = existingUser.id;
-    }
-
-    if (!userId) {
-      const created = await auth.api.signUpEmail({ body: { email: contact.email, password, name: contact.name } });
-      userId = created.user.id;
-    } else {
-      // Já existe: troca a senha e derruba sessões antigas
-      await prisma.account.updateMany({ where: { userId, providerId: "credential" }, data: { password: passwordHash } });
-      await prisma.session.deleteMany({ where: { userId } });
-    }
-
-    await prisma.$transaction([
-      prisma.user.update({ where: { id: userId }, data: { role: "CLIENT", name: contact.name } }),
-      prisma.contact.update({ where: { id: contact.id }, data: { userId } }),
-    ]);
-
-    const [whatsapp, email] = await Promise.all([
-      contact.phone ? sendAccessCredentials(contact.phone, contact.name, contact.email, password) : Promise.resolve({ success: false }),
-      emailService.sendAccessEmail({ name: contact.name, email: contact.email, temporaryPassword: password }),
-    ]);
-    revalidateCompany(contact.companyId);
-
-    if (!whatsapp.success && !email.success) {
-      // Nenhum canal funcionou: devolve a senha para o admin repassar manualmente
-      return { delivered: false, temporaryPassword: password };
-    }
-    return { delivered: true, temporaryPassword: null };
-  }, "Acesso liberado.");
+  return runAction(
+    async () => {
+      await requireAdmin();
+      const id = idSchema.parse(contactId);
+      const result = await provisionPortalAccess(id);
+      const contact = await prisma.contact.findUnique({ where: { id }, select: { companyId: true } });
+      revalidateCompany(contact?.companyId);
+      return result;
+    },
+    (result) => describeAccess(result),
+  );
 }
 
 export async function revokePortalAccessAction(contactId: unknown) {

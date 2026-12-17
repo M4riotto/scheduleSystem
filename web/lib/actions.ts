@@ -19,10 +19,13 @@ export class BusinessError extends Error {
  * Executa uma action com tratamento padrão de erros.
  * Erros inesperados NÃO vazam detalhes internos para o navegador (só vão para o log).
  */
-export async function runAction<T>(handler: () => Promise<T>, message?: string): Promise<ActionResult<T>> {
+export async function runAction<T>(
+  handler: () => Promise<T>,
+  message?: string | ((data: T) => string | undefined),
+): Promise<ActionResult<T>> {
   try {
     const data = await handler();
-    return { success: true, data, message };
+    return { success: true, data, message: typeof message === "function" ? message(data) : message };
   } catch (caughtError) {
     if (caughtError instanceof z.ZodError) {
       const fieldErrors: Record<string, string[]> = {};

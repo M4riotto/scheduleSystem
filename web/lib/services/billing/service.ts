@@ -85,42 +85,90 @@ export async function markOverdueInvoices() {
   return { marked: overdue.length };
 }
 
-/** 3) Régua de cobrança (BILLING_REMINDER_DAYS, ex.: -3,0,1,5). Um envio por estágio. */
+/**
+ * Gera o link da InfinitePay (se ainda não existir) e envia a cobrança ao cliente
+ * por WhatsApp + e-mail. Registra o estágio para não repetir o mesmo aviso.
+ */
+export async function notifyInvoice(invoiceId: string, options: { isNew?: boolean; stage?: string } = {}) {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { dueDate: true, code: true } });
+  if (!invoice) throw new Error("Fatura não encontrada.");
+
+  let checkoutUrl: string | null = null;
+  let linkError: string | null = null;
+  try {
+    checkoutUrl = await paymentService.getCheckoutLink(invoiceId);
+  } catch (error) {
+    // Sem link (ex.: InfinitePay não configurada): ainda avisa, apontando para a Área do Cliente
+    linkError = getErrorMessage(error);
+  }
+
+  const sent = await sendInvoiceReminder(invoiceId, diffInDays(invoice.dueDate, todayUtcNoon()), checkoutUrl, {
+    isNew: options.isNew,
+  });
+  await prisma.invoice.update({
+    where: { id: invoiceId },
+    data: { lastReminderStage: options.stage ?? (options.isNew ? "NEW" : "MANUAL"), lastReminderAt: new Date() },
+  });
+  return { ...sent, checkoutUrl, linkError };
+}
+
+/**
+ * 3) Cobrança automática ao cliente:
+ *    a) toda fatura em aberto que ainda não foi enviada → "Nova fatura" com o link de pagamento;
+ *    b) régua (BILLING_REMINDER_DAYS, ex.: -3,0,1,5) → um aviso por estágio, no máximo 1 por dia.
+ */
 export async function sendBillingReminders() {
   const today = todayUtcNoon();
-  const days = billingReminderDays();
+  const oneDayAgo = new Date(Date.now() - 20 * 3_600_000);
+  const baseWhere = {
+    status: { in: [InvoiceStatus.PENDING, InvoiceStatus.OVERDUE] },
+    amount: { gt: 0 },
+    company: { status: { not: CompanyStatus.INACTIVE } },
+  };
   let delivered = 0;
+  let emailed = 0;
+  let sentNew = 0;
   const errors: string[] = [];
 
-  for (const offset of days) {
+  const handle = async (invoice: { id: string; code: string }, options: { isNew?: boolean; stage: string }) => {
+    try {
+      const result = await notifyInvoice(invoice.id, options);
+      delivered += result.whatsapp;
+      emailed += result.email;
+      if (result.linkError) errors.push(`${invoice.code}: sem link InfinitePay (${result.linkError})`);
+      if (result.whatsapp === 0 && result.email === 0) errors.push(`${invoice.code}: nenhum WhatsApp/e-mail do cliente recebeu`);
+    } catch (error) {
+      errors.push(`${invoice.code}: ${getErrorMessage(error)}`);
+    }
+  };
+
+  // a) Faturas nunca enviadas
+  const fresh = await prisma.invoice.findMany({
+    where: { ...baseWhere, lastReminderStage: null },
+    select: { id: true, code: true },
+    orderBy: { dueDate: "asc" },
+  });
+  for (const invoice of fresh) {
+    await handle(invoice, { isNew: true, stage: "NEW" });
+    sentNew++;
+  }
+
+  // b) Régua de lembretes
+  for (const offset of billingReminderDays()) {
     const dueDate = addDays(today, -offset); // offset -3 => vence daqui a 3 dias
     const stage = offset === 0 ? "D0" : offset < 0 ? `D${offset}` : `D+${offset}`;
     const invoices = await prisma.invoice.findMany({
       where: {
-        status: { in: [InvoiceStatus.PENDING, InvoiceStatus.OVERDUE] },
-        amount: { gt: 0 },
+        ...baseWhere,
         dueDate,
         NOT: { lastReminderStage: stage },
-        company: { status: { not: CompanyStatus.INACTIVE } },
+        OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: oneDayAgo } }],
       },
       select: { id: true, code: true },
     });
-
-    for (const invoice of invoices) {
-      try {
-        const checkoutUrl = await paymentService.getCheckoutLinkOrNull(invoice.id);
-        const sent = await sendInvoiceReminder(invoice.id, offset, checkoutUrl);
-        await prisma.invoice.update({
-          where: { id: invoice.id },
-          data: { lastReminderStage: stage, lastReminderAt: new Date() },
-        });
-        delivered += sent;
-      } catch (error) {
-        errors.push(`${invoice.code}: ${getErrorMessage(error)}`);
-      }
-    }
+    for (const invoice of invoices) await handle(invoice, { stage });
   }
-  return { delivered, errors };
+  return { delivered, emailed, sentNew, errors };
 }
 
 /** 4) Suspende projetos de clientes com fatura vencida há mais de BILLING_SUSPEND_AFTER_DAYS */

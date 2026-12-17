@@ -12,20 +12,36 @@ import {
   sanitizeUserText,
 } from "./format";
 import { formatBRL } from "@/lib/utils/format";
+import { emailService } from "@/lib/services/email/service";
 import { formatDateDisplay } from "@/lib/utils/date";
 import { TICKET_PRIORITY_LABEL, TICKET_STATUS_LABEL, TICKET_TYPE_LABEL } from "@/lib/labels";
 import type { TicketStatus } from "@prisma/client";
 
 type Recipient = { name: string; phone: string | null };
 
-/** Contatos que recebem WhatsApp. billingOnly = só responsáveis financeiros (com fallback para todos) */
+/**
+ * Quem recebe WhatsApp da empresa. billingOnly = só responsáveis financeiros (com fallback para todos).
+ * Sem nenhum contato com WhatsApp, usa o telefone cadastrado na própria empresa.
+ */
 async function companyRecipients(companyId: string, billingOnly = false): Promise<Recipient[]> {
   const contacts = await prisma.contact.findMany({
     where: { companyId, receivesWhatsapp: true, phone: { not: null } },
     select: { name: true, phone: true, isPrimary: true },
   });
   const primary = contacts.filter((contact) => contact.isPrimary);
-  return billingOnly && primary.length > 0 ? primary : contacts;
+  if (contacts.length > 0) return billingOnly && primary.length > 0 ? primary : contacts;
+
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { name: true, phone: true } });
+  return company?.phone ? [{ name: company.name, phone: company.phone }] : [];
+}
+
+/** E-mails para cobrança: responsáveis financeiros → demais contatos → e-mail da empresa */
+async function billingEmails(companyId: string): Promise<{ name: string; email: string }[]> {
+  const contacts = await prisma.contact.findMany({ where: { companyId }, select: { name: true, email: true, isPrimary: true } });
+  const primary = contacts.filter((contact) => contact.isPrimary);
+  if (contacts.length > 0) return primary.length > 0 ? primary : contacts;
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { name: true, email: true } });
+  return company?.email ? [{ name: company.name, email: company.email }] : [];
 }
 
 async function sendToMany(recipients: Recipient[], build: (recipient: Recipient) => string) {
@@ -41,25 +57,39 @@ async function sendToMany(recipients: Recipient[], build: (recipient: Recipient)
 // FATURAS
 // ==========================================
 
-const STAGE_COPY: Record<string, { emoji: string; title: string; text: (due: string) => string }> = {
+type InvoiceStage = "new" | "before" | "today" | "after";
+
+const STAGE_COPY: Record<InvoiceStage, { emoji: string; title: string; text: (due: string) => string }> = {
+  new: { emoji: "🧾", title: "Nova fatura disponível", text: (due) => `Sua fatura já está disponível, com vencimento em *${due}*.` },
   before: { emoji: "🗓️", title: "Lembrete de fatura", text: (due) => `Sua fatura vence em *${due}*.` },
   today: { emoji: "💳", title: "Fatura vence hoje", text: () => "Sua fatura vence *hoje*." },
   after: { emoji: "⚠️", title: "Fatura em atraso", text: (due) => `Sua fatura venceu em *${due}* e ainda consta em aberto.` },
 };
 
-export async function sendInvoiceReminder(invoiceId: string, daysFromDue: number, checkoutUrl: string | null) {
+const plain = (text: string) => text.replace(/\*/g, "");
+
+/**
+ * Envia a cobrança ao CLIENTE (WhatsApp + e-mail) com o link da InfinitePay.
+ * O link carrega o order_nsu da fatura: o webhook confirma o pagamento e dá baixa sozinho.
+ */
+export async function sendInvoiceReminder(
+  invoiceId: string,
+  daysFromDue: number,
+  checkoutUrl: string | null,
+  options: { isNew?: boolean } = {},
+): Promise<{ whatsapp: number; email: number }> {
   const invoice = await prisma.invoice.findUnique({
     where: { id: invoiceId },
     include: { project: { select: { name: true } } },
   });
-  if (!invoice) return 0;
+  if (!invoice) return { whatsapp: 0, email: 0 };
 
-  const stage = daysFromDue < 0 ? "before" : daysFromDue === 0 ? "today" : "after";
+  const stage: InvoiceStage = daysFromDue > 0 ? "after" : options.isNew ? "new" : daysFromDue === 0 ? "today" : "before";
   const copy = STAGE_COPY[stage];
   const due = formatDateDisplay(invoice.dueDate);
-  const recipients = await companyRecipients(invoice.companyId, true);
+  const payUrl = checkoutUrl ?? portalLink("/faturas");
 
-  return sendToMany(recipients, (recipient) =>
+  const whatsapp = await sendToMany(await companyRecipients(invoice.companyId, true), (recipient) =>
     buildMessage(
       header(copy.emoji, copy.title),
       [`Olá, *${firstName(recipient.name)}*!`, copy.text(due)],
@@ -71,12 +101,29 @@ export async function sendInvoiceReminder(invoiceId: string, daysFromDue: number
         field("📅", "Vencimento", due),
       ],
       checkoutUrl
-        ? ["💳 *Pague pelo link* _(Pix ou cartão)_", checkoutUrl, "_A baixa é automática após o pagamento._"]
-        : ["💳 *Pague pela Área do Cliente*", portalLink("/faturas")],
+        ? ["💳 *Pague por este link* _(Pix ou cartão)_:", checkoutUrl, "_A baixa é automática assim que o pagamento é aprovado._"]
+        : ["💳 *Pague pela Área do Cliente:*", payUrl],
       stage === "after" && "_Já pagou? Pode desconsiderar esta mensagem._",
       footer(),
     ),
   );
+
+  let email = 0;
+  for (const recipient of await billingEmails(invoice.companyId)) {
+    const result = await emailService.sendInvoiceEmail({
+      to: recipient.email,
+      name: firstName(recipient.name),
+      title: copy.title,
+      intro: plain(copy.text(due)),
+      code: invoice.code,
+      description: invoice.description,
+      amount: formatBRL(invoice.amount),
+      dueDate: due,
+      payUrl,
+    });
+    if (result.success) email++;
+  }
+  return { whatsapp, email };
 }
 
 export async function sendPaymentConfirmation(invoiceId: string) {

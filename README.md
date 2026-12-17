@@ -68,18 +68,17 @@ Execuções ficam em **Painel → Automações** (e há botão "Rodar agora").
 1. Importe o repositório, **Root Directory = `web`**.
 2. Cadastre todas as variáveis do `web/.env` (com as URLs de produção):
    - `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` = `https://seu-dominio`
-   - `INFINITEPAY_REDIRECT_URL` = `https://seu-dominio/portal/faturas`
-   - `INFINITEPAY_WEBHOOK_URL` = `https://seu-dominio/api/webhooks/infinitepay` (o `?secret=` é adicionado sozinho)
+   - `INFINITEPAY_REDIRECT_URL` e `INFINITEPAY_WEBHOOK_URL` podem ficar vazios: são montados a partir de `NEXT_PUBLIC_APP_URL` (o `?secret=` do webhook é adicionado sozinho). O webhook só funciona com URL pública (não funciona em localhost).
    - `ENABLE_INTERNAL_CRON=false`
    - `WHATSAPP_BOT_URL` = URL da Discloud
 3. Deploy. Depois rode `npm run db:push` e `npm run db:seed` apontando para o banco de produção.
 
 ## 5. Fluxo do dia a dia
 
-1. **Clientes → Novo cliente** (empresa, CNPJ/CPF) → adicione **contatos** → "Liberar acesso" envia login e senha temporária pelo WhatsApp/e-mail.
+1. **Clientes → Novo cliente**: empresa + **responsável** (nome, WhatsApp, e-mail de login — vazios herdam os dados da empresa). Ao salvar, o login é criado e o cliente recebe **e-mail + WhatsApp** com a senha temporária e o link da Área do Cliente. (Outros contatos: botão da chave na lista de contatos.)
 2. **Projetos**: link, valor, ciclo (mensal/trimestral/…), dia de vencimento, prazo de atendimento, monitorar link.
 3. **Contratos**: suba o PDF → o cliente recebe aviso → assina na Área do Cliente (desenho + código de 6 dígitos no WhatsApp) → o PDF ganha uma página de termo com hash SHA-256, IP e data. Qualquer pessoa confere em `/verificar?codigo=CTR-XXXXXX`.
-4. **Faturas** são geradas sozinhas (7 dias antes do vencimento). O cliente paga por Pix/cartão; a baixa é automática (webhook + confirmação na API da InfinitePay).
+4. **Faturas** são geradas sozinhas (7 dias antes do vencimento) ou à mão. Toda fatura nova já gera o **link da InfinitePay** e vai **direto para o WhatsApp e o e-mail do cliente** ("Nova fatura disponível"); depois a régua lembra em D-3, D0, D+1, D+5 (no máximo 1 aviso por dia). O link carrega o código da fatura: quando o cliente paga, o **webhook confirma na InfinitePay e dá baixa sozinho**, e o cliente recebe a confirmação. Sem contato cadastrado, a cobrança vai para o telefone/e-mail da empresa.
 5. **Chamados**: o cliente abre pela Área do Cliente; você recebe no WhatsApp; cada resposta/mudança de status avisa o cliente. Busque qualquer protocolo (`CH-`, `FAT-`, `CTR-`, `PRJ-`) na busca do topo.
 
 ## Segurança

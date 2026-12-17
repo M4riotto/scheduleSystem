@@ -30,13 +30,26 @@ function getTransporter() {
   return transporter;
 }
 
+const BRAND = "#7c3aed"; // roxo da marca
+
+function button(href: string, label: string) {
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;background:${BRAND};color:#fff;padding:13px 22px;border-radius:10px;text-decoration:none;font-weight:bold">${escapeHtml(label)}</a>`;
+}
+
+function row(label: string, value: string) {
+  return `<tr><td style="padding:6px 0;color:#71717a;font-size:13px">${escapeHtml(label)}</td><td style="padding:6px 0;text-align:right;font-weight:bold;font-size:14px">${escapeHtml(value)}</td></tr>`;
+}
+
 function layout(title: string, bodyHtml: string): string {
-  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:24px;background:#f4f4f5;font-family:Arial,sans-serif;color:#18181b">
-<div style="max-width:560px;margin:0 auto;background:#fff;border-radius:12px;padding:28px;border:1px solid #e4e4e7">
-<p style="font-weight:bold;font-size:18px;margin:0 0 20px">${escapeHtml(APP_CONFIG.name)}</p>
+  return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title></head>
+<body style="margin:0;padding:24px 12px;background:#0f0a1e;font-family:Arial,Helvetica,sans-serif;color:#18181b">
+<div style="max-width:560px;margin:0 auto">
+<p style="font-weight:bold;font-size:20px;margin:0 0 16px;color:#c4b5fd">${escapeHtml(APP_CONFIG.name)}</p>
+<div style="background:#fff;border-radius:16px;padding:28px;border-top:4px solid ${BRAND}">
+<h1 style="font-size:20px;margin:0 0 16px;color:#1e1b4b">${escapeHtml(title)}</h1>
 ${bodyHtml}
-<p style="color:#71717a;font-size:12px;margin-top:28px">Mensagem automática — não responda este e-mail.</p>
+</div>
+<p style="color:#a1a1aa;font-size:12px;margin-top:16px;text-align:center">Mensagem automática — não responda este e-mail.${APP_CONFIG.supportEmail ? ` Dúvidas: ${escapeHtml(APP_CONFIG.supportEmail)}` : ""}</p>
 </div></body></html>`;
 }
 
@@ -67,23 +80,53 @@ export const emailService = {
       "Redefinição de senha",
       `<p>Olá, <strong>${escapeHtml(input.name)}</strong>.</p>
        <p>Recebemos um pedido para redefinir sua senha. O link vale por 1 hora.</p>
-       <p><a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:#18181b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Redefinir senha</a></p>
+       <p><a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:#7c3aed;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Redefinir senha</a></p>
        <p style="font-size:12px;color:#71717a">Se não foi você, ignore este e-mail.</p>`,
     );
     return send(input.email, `Redefinição de senha — ${APP_CONFIG.name}`, html,
       `Redefina sua senha (válido por 1 hora): ${input.resetUrl}`);
   },
 
-  sendAccessEmail(input: { name: string; email: string; temporaryPassword: string }) {
+  sendAccessEmail(input: { name: string; email: string; companyName: string; temporaryPassword: string }) {
     const loginUrl = `${APP_CONFIG.url}/login`;
     const html = layout(
       "Seu acesso à Área do Cliente",
-      `<p>Olá, <strong>${escapeHtml(input.name)}</strong>! Seu acesso à Área do Cliente foi liberado.</p>
-       <p>E-mail: <strong>${escapeHtml(input.email)}</strong><br>Senha temporária: <code style="font-size:16px">${escapeHtml(input.temporaryPassword)}</code></p>
-       <p><a href="${loginUrl}" style="display:inline-block;background:#18181b;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Acessar</a></p>
-       <p style="font-size:12px;color:#71717a">Troque a senha no primeiro acesso, em "Esqueci minha senha".</p>`,
+      `<p>Olá, <strong>${escapeHtml(input.name)}</strong>!</p>
+       <p>Seu acesso à Área do Cliente${input.companyName ? ` de <strong>${escapeHtml(input.companyName)}</strong>` : ""} foi criado. Por lá você acompanha seus projetos, paga faturas, assina contratos e abre chamados.</p>
+       <table style="width:100%;border-collapse:collapse;margin:18px 0;background:#f5f3ff;border-radius:10px;padding:8px 14px;display:block">
+         <tr><td style="padding:6px 0;color:#71717a;font-size:13px;width:140px">E-mail</td><td style="padding:6px 0;font-weight:bold">${escapeHtml(input.email)}</td></tr>
+         <tr><td style="padding:6px 0;color:#71717a;font-size:13px">Senha temporária</td><td style="padding:6px 0;font-family:monospace;font-size:17px;font-weight:bold;letter-spacing:1px">${escapeHtml(input.temporaryPassword)}</td></tr>
+       </table>
+       <p style="margin:24px 0">${button(loginUrl, "Acessar a Área do Cliente")}</p>
+       <p style="font-size:13px;color:#52525b">Link: <a href="${escapeHtml(loginUrl)}" style="color:${BRAND}">${escapeHtml(loginUrl)}</a></p>
+       <p style="font-size:12px;color:#71717a">Por segurança, troque a senha no primeiro acesso em “Esqueci minha senha”.</p>`,
     );
-    return send(input.email, `Seu acesso — ${APP_CONFIG.name}`, html,
-      `Acesso liberado. E-mail: ${input.email} | Senha temporária: ${input.temporaryPassword} | ${loginUrl}`);
+    return send(input.email, `Seu acesso à Área do Cliente — ${APP_CONFIG.name}`, html,
+      `Olá, ${input.name}! Seu acesso foi criado.\nE-mail: ${input.email}\nSenha temporária: ${input.temporaryPassword}\nAcesse: ${loginUrl}`);
+  },
+
+  sendInvoiceEmail(input: {
+    to: string;
+    name: string;
+    title: string;
+    intro: string;
+    code: string;
+    description: string;
+    amount: string;
+    dueDate: string;
+    payUrl: string;
+  }) {
+    const html = layout(
+      input.title,
+      `<p>Olá, <strong>${escapeHtml(input.name)}</strong>!</p>
+       <p>${escapeHtml(input.intro)}</p>
+       <table style="width:100%;border-collapse:collapse;margin:18px 0">
+         ${row("Fatura", input.code)}${row("Descrição", input.description)}${row("Vencimento", input.dueDate)}${row("Valor", input.amount)}
+       </table>
+       <p style="margin:24px 0">${button(input.payUrl, "Pagar com Pix ou cartão")}</p>
+       <p style="font-size:12px;color:#71717a">Pagamento processado pela InfinitePay. A baixa é automática e você recebe a confirmação no WhatsApp.</p>`,
+    );
+    return send(input.to, `${input.title}: ${input.code} — ${input.amount}`, html,
+      `${input.intro}\nFatura ${input.code} — ${input.description}\nValor: ${input.amount}\nVencimento: ${input.dueDate}\nPagar: ${input.payUrl}`);
   },
 };

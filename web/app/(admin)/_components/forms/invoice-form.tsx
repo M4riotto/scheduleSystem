@@ -4,7 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/app/_components/ui/button";
 import { Input } from "@/app/_components/ui/input";
-import { FormField, NativeSelect, Textarea } from "@/app/_components/shared/form";
+import { CheckboxField, FormField, NativeSelect, Textarea } from "@/app/_components/shared/form";
 import { invoiceSchema, type InvoiceInput } from "@/lib/validation/schemas";
 import { createInvoiceAction } from "../../_actions/invoices";
 import { useAction } from "@/hooks/use-action";
@@ -26,7 +26,7 @@ export function InvoiceFormDialog({
   const { run, pending } = useAction();
   const form = useForm<InvoiceInput>({
     resolver: zodResolver(invoiceSchema),
-    defaultValues: { companyId: fixedCompanyId ?? "", description: "", amount: "", dueDate: calendarDayInSaoPaulo() },
+    defaultValues: { companyId: fixedCompanyId ?? "", description: "", amount: "", dueDate: calendarDayInSaoPaulo(), sendNow: true },
   });
   const companyId = useWatch({ control: form.control, name: "companyId" });
   const projects = companies.find((company) => company.id === companyId)?.projects ?? [];
@@ -60,6 +60,9 @@ export function InvoiceFormDialog({
           <FormField label="Vencimento *" error={errors.dueDate?.message}><Input type="date" {...form.register("dueDate")} /></FormField>
         </div>
         <FormField label="Observações internas" error={errors.notes?.message}><Textarea {...form.register("notes")} /></FormField>
+        <CheckboxField label="Enviar cobrança agora" defaultChecked
+          onChange={(event) => form.setValue("sendNow", event.target.checked)}
+          description="Gera o link da InfinitePay e envia ao cliente por WhatsApp e e-mail. A baixa é automática pelo webhook." />
         <div className="flex justify-end gap-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
           <Button type="submit" disabled={pending}>{pending ? "Criando..." : "Criar fatura"}</Button>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/app/_components/ui/button";
 import { Input } from "@/app/_components/ui/input";
-import { FormField, NativeSelect, Textarea } from "@/app/_components/shared/form";
-import { companySchema, type CompanyInput } from "@/lib/validation/schemas";
+import { CheckboxField, FormField, NativeSelect, Textarea } from "@/app/_components/shared/form";
+import { companySchema, createCompanySchema, type CompanyInput, type CreateCompanyInput } from "@/lib/validation/schemas";
+import { toast } from "@/app/_components/ui/toast";
 import { createCompanyAction, updateCompanyAction } from "../../_actions/companies";
 import { useAction } from "@/hooks/use-action";
 import { COMPANY_STATUS_LABEL } from "@/lib/labels";
@@ -26,18 +27,31 @@ export function CompanyFormDialog({
   onSaved?: (id: string) => void;
 }) {
   const { run, pending } = useAction();
-  const form = useForm<CompanyInput>({
-    resolver: zodResolver(companySchema),
-    values: initial ?? { name: "", status: "ACTIVE" },
+  const isNew = !initial?.id;
+  const form = useForm<CreateCompanyInput>({
+    // Na edição o responsável é gerenciado na lista de contatos
+    resolver: zodResolver(isNew ? createCompanySchema : companySchema),
+    values: initial ?? { name: "", status: "ACTIVE", sendAccess: true },
   });
   const errors = form.formState.errors;
+  const sendAccess = useWatch({ control: form.control, name: "sendAccess" });
 
-  function submit(data: CompanyInput) {
-    run(() => (initial?.id ? updateCompanyAction(initial.id, data) : createCompanyAction(data)), {
+  function submit(data: CreateCompanyInput) {
+    if (!isNew) {
+      run(() => updateCompanyAction(initial!.id, data), { onSuccess: () => onOpenChange(false) });
+      return;
+    }
+    run(() => createCompanyAction(data), {
       onSuccess: (result) => {
         onOpenChange(false);
         form.reset();
-        if (result && typeof result === "object" && "id" in result) onSaved?.(result.id as string);
+        if (result.access?.temporaryPassword) {
+          toast.warning("E-mail e WhatsApp indisponíveis", {
+            description: `Repasse a senha temporária manualmente: ${result.access.temporaryPassword}`,
+            timeout: 60_000,
+          });
+        }
+        onSaved?.(result.id);
       },
     });
   }
@@ -77,9 +91,33 @@ export function CompanyFormDialog({
         <FormField label="Observações" error={errors.notes?.message} className="sm:col-span-2">
           <Textarea {...form.register("notes")} />
         </FormField>
+
+        {isNew && (
+          <fieldset className="grid gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:col-span-2 sm:grid-cols-2">
+            <legend className="px-1 text-sm font-semibold">Responsável · acesso à Área do Cliente</legend>
+            <p className="-mt-1 text-xs text-muted-foreground sm:col-span-2">
+              Campos vazios usam os dados da empresa. Esta pessoa recebe as cobranças e os avisos de chamados.
+            </p>
+            <FormField label="Nome do responsável" error={errors.contactName?.message}>
+              <Input placeholder="Igual ao nome do cliente" {...form.register("contactName")} />
+            </FormField>
+            <FormField label="WhatsApp" error={errors.contactPhone?.message}>
+              <Input inputMode="tel" placeholder="Igual ao telefone da empresa"
+                {...form.register("contactPhone", { onChange: (event) => (event.target.value = maskPhone(event.target.value)) })} />
+            </FormField>
+            <FormField label="E-mail de login" error={errors.contactEmail?.message} className="sm:col-span-2">
+              <Input type="email" placeholder="Igual ao e-mail da empresa" {...form.register("contactEmail")} />
+            </FormField>
+            <div className="sm:col-span-2">
+              <CheckboxField label="Enviar acesso agora" checked={sendAccess ?? true}
+                onChange={(event) => form.setValue("sendAccess", event.target.checked)}
+                description="Cria o login e envia e-mail + WhatsApp com a senha temporária e o link do portal." />
+            </div>
+          </fieldset>
+        )}
         <div className="flex justify-end gap-2 sm:col-span-2">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button type="submit" disabled={pending}>{pending ? "Salvando..." : "Salvar"}</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Salvando..." : isNew && sendAccess !== false ? "Salvar e enviar acesso" : "Salvar"}</Button>
         </div>
       </form>
     </FormDialog>

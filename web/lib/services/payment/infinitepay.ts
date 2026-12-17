@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { env } from "@/lib/env";
+import { APP_CONFIG } from "@/lib/config/app";
 
 const INFINITEPAY_API = "https://api.checkout.infinitepay.io";
 
@@ -25,9 +26,16 @@ export interface PaymentCheckResult {
   rawResponse?: Prisma.InputJsonObject;
 }
 
-/** Sem valor padrão de propósito: um handle errado mandaria o dinheiro para outra conta */
+/** URLs derivadas do endereço do app quando não forem definidas no .env */
+const URL_DEFAULTS = {
+  INFINITEPAY_REDIRECT_URL: "/portal/faturas",
+  INFINITEPAY_WEBHOOK_URL: "/api/webhooks/infinitepay",
+} as const;
+
+/** O handle não tem valor padrão de propósito: um handle errado mandaria o dinheiro para outra conta */
 function required(name: "INFINITEPAY_HANDLE" | "INFINITEPAY_REDIRECT_URL" | "INFINITEPAY_WEBHOOK_URL"): string {
-  const value = env()[name]?.trim();
+  const value =
+    env()[name]?.trim() || (name in URL_DEFAULTS ? `${APP_CONFIG.url}${URL_DEFAULTS[name as keyof typeof URL_DEFAULTS]}` : "");
   if (!value) throw new Error(`Configuração de pagamento ausente: defina ${name} no .env.`);
   return value;
 }

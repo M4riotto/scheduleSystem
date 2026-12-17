@@ -28,6 +28,24 @@ export const companySchema = z.object({
 });
 export type CompanyInput = z.input<typeof companySchema>;
 
+/**
+ * Cadastro de cliente novo: empresa + responsável (vira contato principal e login do portal).
+ * Campos do responsável vazios herdam os da empresa (nome, e-mail, telefone).
+ */
+export const createCompanySchema = companySchema.extend({
+  contactName: optionalText(120),
+  contactEmail: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .optional()
+    .transform((value) => (value ? value : undefined))
+    .refine((value) => !value || z.email().safeParse(value).success, "E-mail inválido"),
+  contactPhone: phoneSchema,
+  sendAccess: z.boolean().default(true),
+});
+export type CreateCompanyInput = z.input<typeof createCompanySchema>;
+
 export const contactSchema = z.object({
   companyId: idSchema,
   name: z.string().trim().min(2, "Informe o nome").max(120),
@@ -74,6 +92,8 @@ export const invoiceSchema = z.object({
   amount: moneySchema.refine((value) => value > 0, "O valor deve ser maior que zero"),
   dueDate: dateInputSchema,
   notes: optionalText(1000),
+  /** Envia a cobrança (link InfinitePay) ao cliente assim que a fatura é criada */
+  sendNow: z.boolean().default(true),
 });
 export type InvoiceInput = z.input<typeof invoiceSchema>;
 

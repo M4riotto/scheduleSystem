@@ -81,10 +81,12 @@ export function runDailyJob(force = false) {
         [
           `💳 Vencem hoje: *${dueToday._count}* (${formatBRL(dueToday._sum.amount ?? 0)})`,
           `⚠️ Em atraso: *${overdueTotal._count}* (${formatBRL(overdueTotal._sum.amount ?? 0)})`,
-          `🧾 Faturas geradas: *${generated.created}* · Lembretes enviados: *${reminders.delivered}*`,
+          `🧾 Faturas geradas: *${generated.created}*`,
+          `📤 Cobranças aos clientes: *${reminders.delivered}* WhatsApp · *${reminders.emailed}* e-mail (${reminders.sentNew} novas)`,
           `🎫 Chamados em aberto: *${openTickets}*`,
           suspended.suspended > 0 && `⛔ Clientes suspensos hoje: *${suspended.suspended}*`,
         ],
+        reminders.errors.length > 0 && ["❗ *Falhas na cobrança:*", ...reminders.errors.slice(0, 5).map((error) => `• ${error}`)],
         renewals.length > 0 && [
           "📄 *Contratos vencendo:*",
           ...renewals.map((item) => `• ${item.company} — ${item.name} (${item.daysLeft} dias)`),
@@ -96,6 +98,8 @@ export function runDailyJob(force = false) {
       invoicesGenerated: generated.created,
       invoicesMarkedOverdue: overdue.marked,
       remindersDelivered: reminders.delivered,
+      remindersEmailed: reminders.emailed,
+      newInvoicesSent: reminders.sentNew,
       companiesSuspended: suspended.suspended,
       renewalsSoon: renewals.length,
       monitorChecksDeleted: cleanup.deleted,
