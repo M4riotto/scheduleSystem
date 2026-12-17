@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Ban, CheckCircle2, Link2, RefreshCw, Send } from "lucide-react";
-import { IconAction, confirmAction } from "./icon-action";
+import { IconAction } from "./icon-action";
 import { useAction } from "@/hooks/use-action";
 import { cancelInvoiceAction, getInvoiceLinkAction, markInvoicePaidAction, resendInvoiceAction, syncInvoiceAction } from "../../_actions/invoices";
 import { toast } from "@/app/_components/ui/toast";
@@ -16,6 +16,7 @@ import { calendarDayInSaoPaulo } from "@/lib/utils/date";
 export function InvoiceActions({ invoiceId, status }: { invoiceId: string; status: string }) {
   const { run, busyKey, pending } = useAction();
   const [paying, setPaying] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const isOpen = status === "PENDING" || status === "OVERDUE";
   if (!isOpen) return null;
 
@@ -38,8 +39,25 @@ export function InvoiceActions({ invoiceId, status }: { invoiceId: string; statu
           onSuccess: (result) => (result.confirmed ? toast.success("Pagamento confirmado!") : toast.info(result.reason)),
         })} />
       <IconAction icon={CheckCircle2} title="Registrar pagamento manual" onClick={() => setPaying(true)} />
-      <IconAction icon={Ban} title="Cancelar fatura" danger busy={busyKey === "cancel"}
-        onClick={() => confirmAction("Cancelar esta fatura?") && run(() => cancelInvoiceAction(invoiceId), { key: "cancel" })} />
+      <IconAction icon={Ban} title="Cancelar fatura" danger busy={busyKey === "cancel"} onClick={() => setCancelling(true)} />
+
+      <FormDialog open={cancelling} onOpenChange={setCancelling} title="Cancelar fatura"
+        description="O link de pagamento desta fatura deixa de valer. A data fica livre para uma nova cobrança.">
+        <div className="grid gap-3">
+          <Button disabled={pending}
+            onClick={() => run(() => cancelInvoiceAction(invoiceId, true), { key: "cancel", onSuccess: () => setCancelling(false) })}>
+            Cancelar e gerar uma nova agora
+          </Button>
+          <p className="-mt-1 text-xs text-muted-foreground">
+            Cria a substituta para o mesmo vencimento (com o valor atual do projeto) e envia ao cliente com o novo link.
+          </p>
+          <Button variant="destructive" disabled={pending}
+            onClick={() => run(() => cancelInvoiceAction(invoiceId, false), { key: "cancel", onSuccess: () => setCancelling(false) })}>
+            Só cancelar
+          </Button>
+          <Button variant="outline" onClick={() => setCancelling(false)}>Voltar</Button>
+        </div>
+      </FormDialog>
 
       <FormDialog open={paying} onOpenChange={setPaying} title="Registrar pagamento" description="Use para pagamentos recebidos fora da InfinitePay.">
         <form

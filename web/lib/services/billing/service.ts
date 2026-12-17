@@ -14,6 +14,49 @@ import { getErrorMessage } from "@/lib/utils/errors";
  * 1) Gera as faturas recorrentes dos projetos ativos com antecedência
  *    (BILLING_GENERATE_DAYS_BEFORE). Idempotente: @@unique([projectId, dueDate]).
  */
+export function cycleKeyFor(projectId: string, dueDate: Date) {
+  return `${projectId}:${dueDate.toISOString().slice(0, 10)}`;
+}
+
+/**
+ * Cancela uma fatura em aberto. Com replace=true, cria na hora uma substituta para a MESMA data
+ * (com o valor/descrição atuais do projeto) e envia ao cliente.
+ */
+export async function cancelInvoice(invoiceId: string, options: { replace?: boolean } = {}) {
+  const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId }, include: { project: true } });
+  if (!invoice) throw new Error("Fatura não encontrada.");
+  if (invoice.status === InvoiceStatus.PAID) throw new Error("Faturas pagas não podem ser canceladas.");
+  if (invoice.status === InvoiceStatus.CANCELLED) throw new Error("Esta fatura já está cancelada.");
+
+  // Libera a chave do ciclo para permitir uma nova fatura nesta data
+  await prisma.invoice.update({ where: { id: invoiceId }, data: { status: InvoiceStatus.CANCELLED, cycleKey: null } });
+
+  let replacement: { id: string; code: string; whatsapp: number; email: number; linkError: string | null } | null = null;
+  if (options.replace) {
+    const project = invoice.project;
+    const created = await createInvoiceRecord({
+      companyId: invoice.companyId,
+      projectId: invoice.projectId,
+      description:
+        project && project.billingCycle !== BillingCycle.ONE_TIME && invoice.cycleKey
+          ? `${project.name} — ${BILLING_CYCLE_LABEL[project.billingCycle]} (venc. ${formatDateDisplay(invoice.dueDate)})`
+          : invoice.description,
+      amount: project && invoice.cycleKey ? Number(project.amount) : Number(invoice.amount),
+      dueDate: invoice.dueDate,
+      notes: invoice.notes ?? undefined,
+      cycleKey: invoice.cycleKey,
+    });
+    if (invoice.dueDate < todayUtcNoon()) {
+      await prisma.invoice.update({ where: { id: created.id }, data: { status: InvoiceStatus.OVERDUE } });
+    }
+    const sent = await notifyInvoice(created.id, { isNew: true });
+    replacement = { id: created.id, code: created.code, whatsapp: sent.whatsapp, email: sent.email, linkError: sent.linkError };
+  }
+
+  await refreshCompanyFinancialStatus(invoice.companyId);
+  return { companyId: invoice.companyId, replacement };
+}
+
 /**
  * Gera a fatura do vencimento atual do projeto (nextDueDate) e avança para o próximo ciclo.
  * Idempotente: se a fatura daquela data já existe, só avança.
@@ -23,8 +66,9 @@ export async function generateNextInvoice(projectId: string): Promise<{ invoiceI
   const dueDate = project.nextDueDate;
   if (!dueDate || (project.endDate && dueDate > project.endDate)) return { invoiceId: null, nextDueDate: dueDate };
 
-  const existing = await prisma.invoice.findUnique({
-    where: { projectId_dueDate: { projectId: project.id, dueDate } },
+  // Fatura cancelada não conta: a data fica livre para uma nova cobrança
+  const existing = await prisma.invoice.findFirst({
+    where: { projectId: project.id, dueDate, status: { not: InvoiceStatus.CANCELLED } },
     select: { id: true },
   });
   let invoiceId = existing?.id ?? null;
@@ -38,6 +82,7 @@ export async function generateNextInvoice(projectId: string): Promise<{ invoiceI
           : `${project.name} — ${BILLING_CYCLE_LABEL[project.billingCycle]} (venc. ${formatDateDisplay(dueDate)})`,
       amount: Number(project.amount),
       dueDate,
+      cycleKey: cycleKeyFor(project.id, dueDate),
     });
     invoiceId = invoice.id;
     if (dueDate < todayUtcNoon()) {

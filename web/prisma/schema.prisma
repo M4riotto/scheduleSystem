@@ -309,11 +309,14 @@ model Invoice {
   receiptUrl      String?
   gatewayResponse Json?
 
+  // Idempotência da geração recorrente: "projeto:AAAA-MM-DD" só nas faturas ATIVAS.
+  // Ao cancelar, vira null e libera a data para uma nova fatura.
+  cycleKey        String?        @unique
+
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
 
-  // Idempotência da geração recorrente: 1 fatura por projeto por vencimento
-  @@unique([projectId, dueDate])
+  @@index([projectId, dueDate])
   @@index([companyId])
   @@index([status])
   @@index([dueDate])

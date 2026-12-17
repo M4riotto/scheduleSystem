@@ -9,7 +9,8 @@ import { invoiceSchema, markPaidSchema } from "@/lib/validation/schemas";
 import { idSchema } from "@/lib/validation/common";
 import { toUtcNoon, todayUtcNoon } from "@/lib/utils/date";
 import { createInvoiceRecord, paymentService, refreshCompanyFinancialStatus } from "@/lib/services/payment/service";
-import { notifyInvoice } from "@/lib/services/billing/service";
+import { z } from "zod";
+import { cancelInvoice, notifyInvoice } from "@/lib/services/billing/service";
 import { paymentShortLink } from "@/lib/services/payment/short-link";
 
 function describeDelivery(result: { whatsapp: number; email: number; linkError: string | null }) {
@@ -64,18 +65,23 @@ export async function markInvoicePaidAction(input: unknown) {
   }, "Pagamento registrado.");
 }
 
-export async function cancelInvoiceAction(invoiceId: unknown) {
-  return runAction(async () => {
-    await requireAdmin();
-    const id = idSchema.parse(invoiceId);
-    const invoice = await prisma.invoice.findUnique({ where: { id } });
-    if (!invoice) throw new BusinessError("Fatura não encontrada.");
-    if (invoice.status === InvoiceStatus.PAID) throw new BusinessError("Faturas pagas não podem ser canceladas.");
-    await prisma.invoice.update({ where: { id }, data: { status: InvoiceStatus.CANCELLED } });
-    await refreshCompanyFinancialStatus(invoice.companyId);
-    revalidateInvoices(invoice.companyId);
-    return null;
-  }, "Fatura cancelada.");
+export async function cancelInvoiceAction(invoiceId: unknown, replace: unknown = false) {
+  return runAction(
+    async () => {
+      await requireAdmin();
+      const id = idSchema.parse(invoiceId);
+      const shouldReplace = z.boolean().parse(replace);
+      const result = await cancelInvoice(id, { replace: shouldReplace }).catch((error: Error) => {
+        throw new BusinessError(error.message);
+      });
+      revalidateInvoices(result.companyId);
+      return result.replacement;
+    },
+    (replacement) =>
+      replacement
+        ? `Fatura cancelada. Nova fatura ${replacement.code}: ${describeDelivery(replacement)}`
+        : "Fatura cancelada.",
+  );
 }
 
 export async function getInvoiceLinkAction(invoiceId: unknown) {

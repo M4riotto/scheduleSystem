@@ -160,6 +160,8 @@ export async function createInvoiceRecord(data: {
   amount: number;
   dueDate: Date | string;
   notes?: string;
+  /** Só para faturas de ciclo de projeto (geração recorrente) */
+  cycleKey?: string | null;
 }) {
   return createWithUniqueCode(() =>
     prisma.invoice.create({
@@ -171,6 +173,7 @@ export async function createInvoiceRecord(data: {
         amount: data.amount,
         dueDate: toUtcNoon(data.dueDate),
         notes: data.notes,
+        cycleKey: data.cycleKey ?? null,
       },
     }),
   );
