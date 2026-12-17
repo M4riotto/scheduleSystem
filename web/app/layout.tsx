@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   ],
 };
 
-const themeScript = `(function(){try{var s=localStorage.getItem('theme');var d=s?s==='dark':true;var r=document.documentElement;r.classList.add(d?'dark':'light');r.classList.remove(d?'light':'dark');r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
+const themeScript = `(function(){try{var s=localStorage.getItem('theme');var d=s==='dark';var r=document.documentElement;r.classList.add(d?'dark':'light');r.classList.remove(d?'light':'dark');r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

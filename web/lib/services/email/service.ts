@@ -44,7 +44,7 @@ function layout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title></head>
 <body style="margin:0;padding:24px 12px;background:#f0eee9;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <div style="max-width:560px;margin:0 auto">
-<p style="font-weight:bold;font-size:20px;margin:0 0 16px;color:#1d4ed8">${escapeHtml(APP_CONFIG.name)}</p>
+<p style="margin:0 0 16px"><img src="${APP_CONFIG.url}/brand/logo-email.png" width="168" height="32" alt="${escapeHtml(APP_CONFIG.name)}" style="display:block;border:0"></p>
 <div style="background:#fff;border-radius:16px;padding:28px;border:1px solid #e2dfd7;border-top:4px solid ${BRAND}">
 <h1 style="font-size:20px;margin:0 0 16px;color:#1b2433">${escapeHtml(title)}</h1>
 ${bodyHtml}

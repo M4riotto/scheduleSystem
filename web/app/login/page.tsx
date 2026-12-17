@@ -11,7 +11,7 @@ export default async function LoginPage() {
   if (user) redirect(homePathForRole(user.role));
 
   return (
-    <AuthShell title="Entrar" description="Acesse o painel ou a sua Área do Cliente.">
+    <AuthShell title="Bem-vindo de volta" description="Entre com seu e-mail e senha para acessar sua conta.">
       <Suspense>
         <LoginForm />
       </Suspense>

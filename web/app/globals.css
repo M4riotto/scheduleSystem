@@ -194,3 +194,20 @@
     background: var(--accent);
   }
 }
+
+/* Tema claro corporativo: campos e botões "outline" brancos sobre o off-white (em vez de cinza translúcido) */
+html:not(.dark) .bg-input\/30 {
+  background-color: var(--card);
+}
+html:not(.dark) .hover\:bg-input\/50:hover {
+  background-color: var(--muted);
+}
+
+/* Painel da marca nas telas de acesso: azul-marinho no claro, grafite profundo no escuro */
+:root,
+.light {
+  --brand-panel: #0f2557;
+}
+.dark {
+  --brand-panel: #131416;
+}

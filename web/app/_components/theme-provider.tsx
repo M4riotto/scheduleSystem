@@ -25,14 +25,14 @@ function applyThemeToDocument(themeToApply: Theme) {
   rootElement.style.colorScheme = themeToApply;
 }
 
-/** Tema salvo no navegador (padrão: escuro) */
+/** Tema salvo no navegador (padrão: claro — azul com off-white) */
 function readStoredTheme(): Theme {
-  return localStorage.getItem(THEME_STORAGE_KEY) === "light" ? "light" : "dark";
+  return localStorage.getItem(THEME_STORAGE_KEY) === "dark" ? "dark" : "light";
 }
 
 /** No servidor não existe localStorage: renderiza sempre o tema padrão */
 function readServerTheme(): Theme {
-  return "dark";
+  return "light";
 }
 
 function subscribeToThemeChanges(onThemeChange: () => void) {

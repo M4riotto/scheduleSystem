@@ -7,7 +7,7 @@ import { useIsHydrated } from "@/hooks/use-is-hydrated";
 export function ThemeToggle() {
   const { theme, toggleTheme } = useTheme();
   const hydrated = useIsHydrated();
-  const isDark = !hydrated || theme === "dark";
+  const isDark = hydrated && theme === "dark";
   // Mostra a ação (para onde o clique leva), não o estado atual
   const Icon = isDark ? Sun : Moon;
   return (
