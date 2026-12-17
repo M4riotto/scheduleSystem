@@ -5,7 +5,7 @@ export function AuthShell({ title, description, children }: { title: string; des
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden px-5 py-10">
       {/* Luz roxa discreta no topo da página */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_22%,transparent),transparent_70%)]" />
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_10%,transparent),transparent_70%)]" />
       <div className="w-full max-w-md">
         <BrandMark className="mb-8" />
         <div className="mb-6 space-y-1.5">

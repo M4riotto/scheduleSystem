@@ -30,7 +30,7 @@ function getTransporter() {
   return transporter;
 }
 
-const BRAND = "#7c3aed"; // roxo da marca
+const BRAND = "#1d4ed8"; // azul corporativo da marca
 
 function button(href: string, label: string) {
   return `<a href="${escapeHtml(href)}" style="display:inline-block;background:${BRAND};color:#fff;padding:13px 22px;border-radius:10px;text-decoration:none;font-weight:bold">${escapeHtml(label)}</a>`;
@@ -42,14 +42,14 @@ function row(label: string, value: string) {
 
 function layout(title: string, bodyHtml: string): string {
   return `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width"><title>${escapeHtml(title)}</title></head>
-<body style="margin:0;padding:24px 12px;background:#0f0a1e;font-family:Arial,Helvetica,sans-serif;color:#18181b">
+<body style="margin:0;padding:24px 12px;background:#f0eee9;font-family:Arial,Helvetica,sans-serif;color:#18181b">
 <div style="max-width:560px;margin:0 auto">
-<p style="font-weight:bold;font-size:20px;margin:0 0 16px;color:#c4b5fd">${escapeHtml(APP_CONFIG.name)}</p>
-<div style="background:#fff;border-radius:16px;padding:28px;border-top:4px solid ${BRAND}">
-<h1 style="font-size:20px;margin:0 0 16px;color:#1e1b4b">${escapeHtml(title)}</h1>
+<p style="font-weight:bold;font-size:20px;margin:0 0 16px;color:#1d4ed8">${escapeHtml(APP_CONFIG.name)}</p>
+<div style="background:#fff;border-radius:16px;padding:28px;border:1px solid #e2dfd7;border-top:4px solid ${BRAND}">
+<h1 style="font-size:20px;margin:0 0 16px;color:#1b2433">${escapeHtml(title)}</h1>
 ${bodyHtml}
 </div>
-<p style="color:#a1a1aa;font-size:12px;margin-top:16px;text-align:center">Mensagem automática — não responda este e-mail.${APP_CONFIG.supportEmail ? ` Dúvidas: ${escapeHtml(APP_CONFIG.supportEmail)}` : ""}</p>
+<p style="color:#5c6370;font-size:12px;margin-top:16px;text-align:center">Mensagem automática — não responda este e-mail.${APP_CONFIG.supportEmail ? ` Dúvidas: ${escapeHtml(APP_CONFIG.supportEmail)}` : ""}</p>
 </div></body></html>`;
 }
 
@@ -80,7 +80,7 @@ export const emailService = {
       "Redefinição de senha",
       `<p>Olá, <strong>${escapeHtml(input.name)}</strong>.</p>
        <p>Recebemos um pedido para redefinir sua senha. O link vale por 1 hora.</p>
-       <p><a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:#7c3aed;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Redefinir senha</a></p>
+       <p><a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">Redefinir senha</a></p>
        <p style="font-size:12px;color:#71717a">Se não foi você, ignore este e-mail.</p>`,
     );
     return send(input.email, `Redefinição de senha — ${APP_CONFIG.name}`, html,
@@ -93,7 +93,7 @@ export const emailService = {
       "Seu acesso à Área do Cliente",
       `<p>Olá, <strong>${escapeHtml(input.name)}</strong>!</p>
        <p>Seu acesso à Área do Cliente${input.companyName ? ` de <strong>${escapeHtml(input.companyName)}</strong>` : ""} foi criado. Por lá você acompanha seus projetos, paga faturas, assina contratos e abre chamados.</p>
-       <table style="width:100%;border-collapse:collapse;margin:18px 0;background:#f5f3ff;border-radius:10px;padding:8px 14px;display:block">
+       <table style="width:100%;border-collapse:collapse;margin:18px 0;background:#eef3fd;border-radius:10px;padding:8px 14px;display:block">
          <tr><td style="padding:6px 0;color:#71717a;font-size:13px;width:140px">E-mail</td><td style="padding:6px 0;font-weight:bold">${escapeHtml(input.email)}</td></tr>
          <tr><td style="padding:6px 0;color:#71717a;font-size:13px">Senha temporária</td><td style="padding:6px 0;font-family:monospace;font-size:17px;font-weight:bold;letter-spacing:1px">${escapeHtml(input.temporaryPassword)}</td></tr>
        </table>

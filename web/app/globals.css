@@ -60,112 +60,112 @@
 .light {
   color-scheme: light;
 
-  /* Fundo — Lavanda Clara */
-  --background: #f7f5fc;
-  --foreground: #1a1530;
+  /* Fundo — Off-white (papel) */
+  --background: #f7f6f2;
+  --foreground: #1b2433;
 
   --card: #ffffff;
-  --card-foreground: #1a1530;
+  --card-foreground: #1b2433;
   --popover: #ffffff;
-  --popover-foreground: #1a1530;
+  --popover-foreground: #1b2433;
 
-  /* Primária — Violeta Profundo */
-  --primary: #6d28d9;
+  /* Primária — Azul Corporativo */
+  --primary: #1d4ed8;
   --primary-foreground: #ffffff;
 
-  --secondary: #ede9fb;
-  --secondary-foreground: #2e2550;
-  --muted: #f1eefa;
-  --muted-foreground: #625a7a;
-  --accent: #ede5ff;
-  --accent-foreground: #4c1d95;
+  --secondary: #eceae4;
+  --secondary-foreground: #2a3342;
+  --muted: #f0eee9;
+  --muted-foreground: #5c6370;
+  --accent: #e3ebfb;
+  --accent-foreground: #1e3a8a;
 
-  --destructive: #dc2626;
+  --destructive: #c62828;
   --destructive-foreground: #ffffff;
-  --success: #059669;
+  --success: #15803d;
   --success-foreground: #ffffff;
   --warning: #d97706;
   --warning-foreground: #2b1700;
-  --info: #2563eb;
+  --info: #0369a1;
   --info-foreground: #ffffff;
 
-  --border: #e0dbef;
-  --input: #8b84a3;
-  --ring: #6d28d9;
+  --border: #e2dfd7;
+  --input: #8a8f98;
+  --ring: #1d4ed8;
 
-  --chart-1: #6d28d9;
-  --chart-2: #db2777;
-  --chart-3: #2563eb;
-  --chart-4: #059669;
+  --chart-1: #1d4ed8;
+  --chart-2: #0ea5e9;
+  --chart-3: #64748b;
+  --chart-4: #15803d;
   --chart-5: #d97706;
 
   --radius: 0.75rem;
 
-  --sidebar: #f0ecfa;
-  --sidebar-foreground: #4a4266;
-  --sidebar-primary: #6d28d9;
+  --sidebar: #f1efe9;
+  --sidebar-foreground: #3d4552;
+  --sidebar-primary: #1d4ed8;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #e4dbfb;
-  --sidebar-accent-foreground: #4c1d95;
-  --sidebar-border: #e0dbef;
-  --sidebar-ring: #6d28d9;
+  --sidebar-accent: #e3e9f5;
+  --sidebar-accent-foreground: #1e3a8a;
+  --sidebar-border: #e2dfd7;
+  --sidebar-ring: #1d4ed8;
 }
 
 .dark,
 [data-theme="dark"] {
   color-scheme: dark;
 
-  /* Fundo — Roxo Noturno */
-  --background: #0c0a14;
-  --foreground: #f1eefb;
+  /* Fundo — Grafite */
+  --background: #1c1d20;
+  --foreground: #ececec;
 
-  /* Camadas com profundidade */
-  --card: #14111f;
-  --card-foreground: #f1eefb;
-  --popover: #1a1629;
-  --popover-foreground: #f1eefb;
+  /* Camadas */
+  --card: #242528;
+  --card-foreground: #ececec;
+  --popover: #2a2b2f;
+  --popover-foreground: #ececec;
 
-  /* Primária — Violeta Elétrico (texto escuro garante contraste alto) */
-  --primary: #a78bfa;
-  --primary-foreground: #160b33;
+  /* Primária — Azul (claro o bastante para contraste no grafite) */
+  --primary: #5b9bff;
+  --primary-foreground: #08182f;
 
-  --secondary: #221c33;
-  --secondary-foreground: #e4defa;
-  --muted: #1a1528;
-  --muted-foreground: #a39cb8;
-  --accent: #2a1f4a;
-  --accent-foreground: #c4b5fd;
+  --secondary: #2d2e32;
+  --secondary-foreground: #dcdcdc;
+  --muted: #27282b;
+  --muted-foreground: #a0a3a8;
+  --accent: #23324d;
+  --accent-foreground: #a9c8ff;
 
-  --destructive: #fb7185;
-  --destructive-foreground: #3b0712;
-  --success: #34d399;
-  --success-foreground: #04281b;
+  --destructive: #f87171;
+  --destructive-foreground: #2b0909;
+  --success: #4ade80;
+  --success-foreground: #052e14;
   --warning: #fbbf24;
   --warning-foreground: #2e1f02;
-  --info: #60a5fa;
-  --info-foreground: #071d3a;
+  --info: #38bdf8;
+  --info-foreground: #062433;
 
-  --border: #2a2340;
-  --input: #6d6488;
-  --ring: #a78bfa;
+  --border: #35363b;
+  --input: #6b6e75;
+  --ring: #5b9bff;
 
-  --chart-1: #a78bfa;
-  --chart-2: #f472b6;
-  --chart-3: #60a5fa;
-  --chart-4: #34d399;
+  --chart-1: #5b9bff;
+  --chart-2: #38bdf8;
+  --chart-3: #a1a1aa;
+  --chart-4: #4ade80;
   --chart-5: #fbbf24;
 
   --radius: 0.75rem;
 
-  /* Navegação lateral — mais escura que o fundo */
-  --sidebar: #09070f;
-  --sidebar-foreground: #a39cb8;
-  --sidebar-primary: #a78bfa;
-  --sidebar-primary-foreground: #160b33;
-  --sidebar-accent: #1f1838;
-  --sidebar-accent-foreground: #c4b5fd;
-  --sidebar-border: #1d1830;
-  --sidebar-ring: #a78bfa;
+  /* Navegação lateral — grafite mais escuro */
+  --sidebar: #161719;
+  --sidebar-foreground: #a0a3a8;
+  --sidebar-primary: #5b9bff;
+  --sidebar-primary-foreground: #08182f;
+  --sidebar-accent: #2a2f3a;
+  --sidebar-accent-foreground: #cfe0ff;
+  --sidebar-border: #2a2b2f;
+  --sidebar-ring: #5b9bff;
 }
 @layer base {
   * {

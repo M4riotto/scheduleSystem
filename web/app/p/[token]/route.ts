@@ -10,9 +10,9 @@ const INFINITEPAY_HOST = /^https:\/\/([a-z0-9-]+\.)*infinitepay\.io\//i;
 
 function page(title: string, text: string, status: number) {
   const html = `<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>${title}</title></head>
-<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0c0a14;color:#f1eefb;font-family:Arial,sans-serif;padding:24px">
-<div style="max-width:420px;text-align:center"><h1 style="font-size:22px">${title}</h1><p style="color:#a39cb8">${text}</p>
-<p><a href="${APP_CONFIG.url}/portal/faturas" style="display:inline-block;margin-top:12px;background:#a78bfa;color:#160b33;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir Área do Cliente</a></p></div></body></html>`;
+<body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#1c1d20;color:#ececec;font-family:Arial,sans-serif;padding:24px">
+<div style="max-width:420px;text-align:center"><h1 style="font-size:22px">${title}</h1><p style="color:#a0a3a8">${text}</p>
+<p><a href="${APP_CONFIG.url}/portal/faturas" style="display:inline-block;margin-top:12px;background:#5b9bff;color:#08182f;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir Área do Cliente</a></p></div></body></html>`;
   return new NextResponse(html, { status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
 }
 
