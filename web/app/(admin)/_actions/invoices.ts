@@ -10,6 +10,7 @@ import { idSchema } from "@/lib/validation/common";
 import { toUtcNoon, todayUtcNoon } from "@/lib/utils/date";
 import { createInvoiceRecord, paymentService, refreshCompanyFinancialStatus } from "@/lib/services/payment/service";
 import { notifyInvoice } from "@/lib/services/billing/service";
+import { paymentShortLink } from "@/lib/services/payment/short-link";
 
 function describeDelivery(result: { whatsapp: number; email: number; linkError: string | null }) {
   const channels = [result.whatsapp > 0 && "WhatsApp", result.email > 0 && "e-mail"].filter(Boolean).join(" e ");
@@ -81,7 +82,13 @@ export async function getInvoiceLinkAction(invoiceId: unknown) {
   return runAction(async () => {
     await requireAdmin();
     const id = idSchema.parse(invoiceId);
-    return { url: await paymentService.getCheckoutLink(id) };
+    try {
+      await paymentService.getCheckoutLink(id); // garante que o link oficial (com webhook) existe
+    } catch (error) {
+      throw new BusinessError(error instanceof Error ? error.message : "Não foi possível gerar o link.");
+    }
+    const invoice = await prisma.invoice.findUniqueOrThrow({ where: { id }, select: { code: true } });
+    return { url: paymentShortLink(invoice.code) };
   });
 }
 

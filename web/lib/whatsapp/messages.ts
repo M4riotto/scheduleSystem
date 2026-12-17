@@ -13,6 +13,7 @@ import {
 } from "./format";
 import { formatBRL } from "@/lib/utils/format";
 import { emailService } from "@/lib/services/email/service";
+import { paymentShortLink } from "@/lib/services/payment/short-link";
 import { formatDateDisplay } from "@/lib/utils/date";
 import { TICKET_PRIORITY_LABEL, TICKET_STATUS_LABEL, TICKET_TYPE_LABEL } from "@/lib/labels";
 import type { TicketStatus } from "@prisma/client";
@@ -87,7 +88,8 @@ export async function sendInvoiceReminder(
   const stage: InvoiceStage = daysFromDue > 0 ? "after" : options.isNew ? "new" : daysFromDue === 0 ? "today" : "before";
   const copy = STAGE_COPY[stage];
   const due = formatDateDisplay(invoice.dueDate);
-  const payUrl = checkoutUrl ?? portalLink("/faturas");
+  // Link curto no próprio domínio (redireciona para o checkout da InfinitePay)
+  const payUrl = checkoutUrl ? paymentShortLink(invoice.code) : portalLink("/faturas");
 
   const whatsapp = await sendToMany(await companyRecipients(invoice.companyId, true), (recipient) =>
     buildMessage(
@@ -101,7 +103,7 @@ export async function sendInvoiceReminder(
         field("📅", "Vencimento", due),
       ],
       checkoutUrl
-        ? ["💳 *Pague por este link* _(Pix ou cartão)_:", checkoutUrl, "_A baixa é automática assim que o pagamento é aprovado._"]
+        ? ["💳 *Pague por este link* _(Pix ou cartão)_:", payUrl, "_A baixa é automática assim que o pagamento é aprovado._"]
         : ["💳 *Pague pela Área do Cliente:*", payUrl],
       stage === "after" && "_Já pagou? Pode desconsiderar esta mensagem._",
       footer(),

@@ -11,6 +11,7 @@ import { createWithUniqueCode } from "@/lib/utils/unique";
 import { toUtcNoon } from "@/lib/utils/date";
 import { checkProject } from "@/lib/services/monitor/service";
 import { refreshCompanyFinancialStatus } from "@/lib/services/payment/service";
+import { generateNextInvoice, notifyInvoice } from "@/lib/services/billing/service";
 
 function revalidateProjects(companyId: string) {
   revalidatePath("/projetos");
@@ -53,9 +54,27 @@ export async function createProjectAction(input: unknown) {
         },
       }),
     );
+
+    // Primeira fatura agora (com link InfinitePay enviado ao cliente), sem esperar a rotina da manhã
+    let invoice: { code: string; whatsapp: number; email: number; linkError: string | null } | null = null;
+    if (data.generateNow && data.status === "ACTIVE" && data.amount > 0) {
+      const generated = await generateNextInvoice(project.id);
+      if (generated.invoiceId) {
+        const sent = await notifyInvoice(generated.invoiceId, { isNew: true });
+        const created = await prisma.invoice.findUniqueOrThrow({ where: { id: generated.invoiceId }, select: { code: true } });
+        invoice = { code: created.code, whatsapp: sent.whatsapp, email: sent.email, linkError: sent.linkError };
+        await refreshCompanyFinancialStatus(data.companyId);
+        revalidatePath("/faturas");
+      }
+    }
     revalidateProjects(data.companyId);
-    return { id: project.id };
-  }, "Projeto cadastrado.");
+    return { id: project.id, invoice };
+  }, (result) => {
+    if (!result.invoice) return "Projeto cadastrado.";
+    const channels = [result.invoice.whatsapp > 0 && "WhatsApp", result.invoice.email > 0 && "e-mail"].filter(Boolean).join(" e ");
+    const delivery = channels ? `enviada ao cliente por ${channels}` : "criada, mas o envio falhou (a rotina tenta de novo amanhã)";
+    return `Projeto cadastrado. Fatura ${result.invoice.code} ${delivery}.${result.invoice.linkError ? ` Link InfinitePay: ${result.invoice.linkError}` : ""}`;
+  });
 }
 
 export async function updateProjectAction(projectId: unknown, input: unknown) {

@@ -77,6 +77,8 @@ export const projectSchema = z
       .optional(),
     monitorEnabled: z.boolean().default(true),
     monitorNotifyClient: z.boolean().default(false),
+    /** Só no cadastro: gera a 1ª fatura na hora e envia ao cliente (sem esperar a antecedência) */
+    generateNow: z.boolean().default(false),
   })
   .refine((data) => !data.endDate || data.endDate >= data.startDate, {
     message: "O fim do contrato deve ser depois do início",

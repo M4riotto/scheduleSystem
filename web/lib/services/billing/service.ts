@@ -14,6 +14,44 @@ import { getErrorMessage } from "@/lib/utils/errors";
  * 1) Gera as faturas recorrentes dos projetos ativos com antecedência
  *    (BILLING_GENERATE_DAYS_BEFORE). Idempotente: @@unique([projectId, dueDate]).
  */
+/**
+ * Gera a fatura do vencimento atual do projeto (nextDueDate) e avança para o próximo ciclo.
+ * Idempotente: se a fatura daquela data já existe, só avança.
+ */
+export async function generateNextInvoice(projectId: string): Promise<{ invoiceId: string | null; nextDueDate: Date | null }> {
+  const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId } });
+  const dueDate = project.nextDueDate;
+  if (!dueDate || (project.endDate && dueDate > project.endDate)) return { invoiceId: null, nextDueDate: dueDate };
+
+  const existing = await prisma.invoice.findUnique({
+    where: { projectId_dueDate: { projectId: project.id, dueDate } },
+    select: { id: true },
+  });
+  let invoiceId = existing?.id ?? null;
+  if (!existing) {
+    const invoice = await createInvoiceRecord({
+      companyId: project.companyId,
+      projectId: project.id,
+      description:
+        project.billingCycle === BillingCycle.ONE_TIME
+          ? project.name
+          : `${project.name} — ${BILLING_CYCLE_LABEL[project.billingCycle]} (venc. ${formatDateDisplay(dueDate)})`,
+      amount: Number(project.amount),
+      dueDate,
+    });
+    invoiceId = invoice.id;
+    if (dueDate < todayUtcNoon()) {
+      await prisma.invoice.update({ where: { id: invoice.id }, data: { status: InvoiceStatus.OVERDUE } });
+    }
+  }
+
+  // Depois da primeira, as próximas seguem o "dia de vencimento"
+  const months = BILLING_CYCLE_MONTHS[project.billingCycle];
+  const nextDueDate = months === 0 ? null : addMonthsKeepingDay(dueDate, months, project.dueDay);
+  await prisma.project.update({ where: { id: project.id }, data: { nextDueDate } });
+  return { invoiceId: existing ? null : invoiceId, nextDueDate };
+}
+
 export async function generateRecurringInvoices() {
   const today = todayUtcNoon();
   const horizon = addDays(today, env().BILLING_GENERATE_DAYS_BEFORE);
@@ -29,35 +67,13 @@ export async function generateRecurringInvoices() {
   const errors: string[] = [];
   for (const project of projects) {
     try {
-      let dueDate = project.nextDueDate!;
       // Laço de segurança: recupera ciclos que ficaram para trás (máx. 12)
-      for (let guard = 0; guard < 12 && dueDate <= horizon; guard++) {
+      let dueDate: Date | null = project.nextDueDate;
+      for (let guard = 0; guard < 12 && dueDate && dueDate <= horizon; guard++) {
         if (project.endDate && dueDate > project.endDate) break;
-
-        const exists = await prisma.invoice.findUnique({
-          where: { projectId_dueDate: { projectId: project.id, dueDate } },
-          select: { id: true },
-        });
-        if (!exists) {
-          const cycleLabel = BILLING_CYCLE_LABEL[project.billingCycle];
-          await createInvoiceRecord({
-            companyId: project.companyId,
-            projectId: project.id,
-            description:
-              project.billingCycle === BillingCycle.ONE_TIME
-                ? project.name
-                : `${project.name} — ${cycleLabel} (venc. ${formatDateDisplay(dueDate)})`,
-            amount: Number(project.amount),
-            dueDate,
-          });
-          created++;
-        }
-
-        const months = BILLING_CYCLE_MONTHS[project.billingCycle];
-        const nextDue = months === 0 ? null : addMonthsKeepingDay(dueDate, months, project.dueDay);
-        await prisma.project.update({ where: { id: project.id }, data: { nextDueDate: nextDue } });
-        if (!nextDue) break;
-        dueDate = nextDue;
+        const result = await generateNextInvoice(project.id);
+        if (result.invoiceId) created++;
+        dueDate = result.nextDueDate;
       }
     } catch (error) {
       errors.push(`${project.code}: ${getErrorMessage(error)}`);
@@ -105,9 +121,14 @@ export async function notifyInvoice(invoiceId: string, options: { isNew?: boolea
   const sent = await sendInvoiceReminder(invoiceId, diffInDays(invoice.dueDate, todayUtcNoon()), checkoutUrl, {
     isNew: options.isNew,
   });
+  const delivered = sent.whatsapp + sent.email > 0;
   await prisma.invoice.update({
     where: { id: invoiceId },
-    data: { lastReminderStage: options.stage ?? (options.isNew ? "NEW" : "MANUAL"), lastReminderAt: new Date() },
+    data: {
+      // Sem entrega, o estágio não é gravado: a rotina tenta de novo no dia seguinte
+      ...(delivered ? { lastReminderStage: options.stage ?? (options.isNew ? "NEW" : "MANUAL") } : {}),
+      lastReminderAt: new Date(),
+    },
   });
   return { ...sent, checkoutUrl, linkError };
 }
@@ -142,9 +163,9 @@ export async function sendBillingReminders() {
     }
   };
 
-  // a) Faturas nunca enviadas
+  // a) Faturas nunca entregues (inclui as que falharam ontem)
   const fresh = await prisma.invoice.findMany({
-    where: { ...baseWhere, lastReminderStage: null },
+    where: { ...baseWhere, lastReminderStage: null, OR: [{ lastReminderAt: null }, { lastReminderAt: { lt: oneDayAgo } }] },
     select: { id: true, code: true },
     orderBy: { dueDate: "asc" },
   });
