@@ -1,0 +1,13 @@
+{
+  "id": "clientdesk",
+  "name": "ClientDesk (gestão de clientes)",
+  "active": true,
+  "baseUrl": "https://SEU-PROJETO.vercel.app",
+  "token": "MESMO_VALOR_DE_CRON_SECRET_TOKEN",
+  "timezone": "America/Sao_Paulo",
+  "schedules": [
+    { "name": "Rotina da manhã (faturas, cobranças, suspensões, resumo)", "cron": "0 7 * * *", "trigger": "daily", "method": "POST", "active": true },
+    { "name": "Monitoramento dos links", "cron": "*/5 * * * *", "trigger": "monitor", "method": "POST", "active": true },
+    { "name": "Prazo de atendimento dos chamados", "cron": "0 * * * *", "trigger": "sla", "method": "POST", "active": true }
+  ]
+}

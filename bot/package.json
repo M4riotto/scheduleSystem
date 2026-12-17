@@ -1,0 +1,17 @@
+{
+  "name": "clientdesk-bot",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bot de WhatsApp do ClientDesk (Baileys) — só envio de mensagens",
+  "main": "index.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20.12" },
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^7.0.0-rc.9",
+    "pino": "^9.6.0",
+    "qrcode": "^1.5.4"
+  }
+}

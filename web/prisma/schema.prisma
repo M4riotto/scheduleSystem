@@ -1,0 +1,490 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==========================================
+// BETTER AUTH
+// ==========================================
+
+model User {
+  id            String    @id
+  name          String
+  email         String
+  emailVerified Boolean   @default(false)
+  image         String?
+  role          String?   @default("CLIENT")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+
+  contact        Contact?
+  ticketMessages TicketMessage[]
+
+  @@unique([email])
+  @@map("user")
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime
+  token     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  ipAddress String?
+  userAgent String?
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([token])
+  @@index([userId])
+  @@map("session")
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+  @@map("account")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([identifier])
+  @@map("verification")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum CompanyStatus {
+  ACTIVE
+  OVERDUE
+  SUSPENDED
+  INACTIVE
+}
+
+enum ProjectStatus {
+  ACTIVE
+  PAUSED
+  SUSPENDED
+  CANCELLED
+}
+
+enum BillingCycle {
+  MONTHLY
+  QUARTERLY
+  SEMIANNUAL
+  YEARLY
+  ONE_TIME
+}
+
+enum MonitorState {
+  UNKNOWN
+  UP
+  DOWN
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  PIX
+  CREDIT_CARD
+  BOLETO
+  CASH
+  TRANSFER
+}
+
+enum DocumentType {
+  CONTRACT
+  PROPOSAL
+  ADDENDUM
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING_SIGNATURE
+  SIGNED
+  ACTIVE
+  CANCELLED
+}
+
+enum TicketType {
+  CHANGE
+  BUG
+  FEATURE
+  QUESTION
+  FINANCIAL
+  OTHER
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CLIENT
+  RESOLVED
+  CLOSED
+}
+
+enum MessageAuthor {
+  ADMIN
+  CLIENT
+  SYSTEM
+}
+
+// ==========================================
+// CLIENTES (EMPRESA) E CONTATOS
+// ==========================================
+
+/// Empresa / cliente. Um cadastro único que agrupa contatos, projetos, faturas e contratos.
+model Company {
+  id        String        @id @default(cuid())
+  name      String
+  tradeName String?
+  document  String?       @unique // CPF ou CNPJ (somente dígitos)
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  status    CompanyStatus @default(ACTIVE)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  contacts  Contact[]
+  projects  Project[]
+  invoices  Invoice[]
+  documents Document[]
+  tickets   Ticket[]
+
+  @@index([status])
+  @@map("companies")
+}
+
+/// Pessoa vinculada à empresa. Pode ter login no portal do cliente.
+model Contact {
+  id                String   @id @default(cuid())
+  companyId         String
+  company           Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name              String
+  email             String   @unique
+  phone             String?
+  cpf               String?
+  role              String? // Cargo (ex: Sócio, Marketing)
+  isPrimary         Boolean  @default(false) // Responsável financeiro / recebe cobranças
+  receivesWhatsapp  Boolean  @default(true)
+  userId            String?  @unique
+  user              User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  signatures        DocumentSignature[]
+  ticketsOpened     Ticket[]
+  signatureCodes    SignatureCode[]
+
+  @@index([companyId])
+  @@map("contacts")
+}
+
+// ==========================================
+// PROJETOS (SERVIÇOS CONTRATADOS)
+// ==========================================
+
+model Project {
+  id            String        @id @default(cuid())
+  code          String        @unique // Hash pesquisável (ex: PRJ-7F3A9C)
+  companyId     String
+  company       Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  url           String? // Link do projeto (site, sistema...)
+  description   String?
+  amount        Decimal       @db.Decimal(10, 2) // Valor combinado
+  billingCycle  BillingCycle  @default(MONTHLY)
+  dueDay        Int           @default(10)
+  startDate     DateTime
+  endDate       DateTime? // Fim do contrato (alerta de renovação)
+  nextDueDate   DateTime? // Próxima fatura a gerar
+  status        ProjectStatus @default(ACTIVE)
+  slaHours      Int? // Prazo de atendimento específico (sobrepõe o padrão da prioridade)
+
+  // Monitoramento do link
+  monitorEnabled     Boolean      @default(true)
+  monitorNotifyClient Boolean     @default(false)
+  monitorState       MonitorState @default(UNKNOWN)
+  monitorFailCount   Int          @default(0)
+  monitorLastCheckAt DateTime?
+  monitorLastStatus  Int?
+  monitorLastMs      Int?
+  monitorDownSince   DateTime?
+
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  invoices      Invoice[]
+  documents     Document[]
+  tickets       Ticket[]
+  checks        MonitorCheck[]
+
+  @@index([companyId])
+  @@index([status])
+  @@index([nextDueDate])
+  @@map("projects")
+}
+
+model MonitorCheck {
+  id         String   @id @default(cuid())
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  isUp       Boolean
+  httpStatus Int?
+  responseMs Int?
+  error      String?
+  checkedAt  DateTime @default(now())
+
+  @@index([projectId, checkedAt])
+  @@map("monitor_checks")
+}
+
+// ==========================================
+// FATURAS
+// ==========================================
+
+model Invoice {
+  id              String         @id @default(cuid())
+  code            String         @unique // Hash pesquisável (ex: FAT-7F3A9C)
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId       String?
+  project         Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  description     String
+  amount          Decimal        @db.Decimal(10, 2)
+  dueDate         DateTime
+  paidDate        DateTime?
+  status          InvoiceStatus  @default(PENDING)
+  method          PaymentMethod?
+  notes           String?
+
+  // Régua de cobrança: último estágio enviado (ex: "D-3", "D0", "D+1")
+  lastReminderStage String?
+  lastReminderAt    DateTime?
+
+  // InfinitePay
+  chargeId        String?        @unique // order_nsu
+  checkoutUrl     String?
+  receiptUrl      String?
+  gatewayResponse Json?
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Idempotência da geração recorrente: 1 fatura por projeto por vencimento
+  @@unique([projectId, dueDate])
+  @@index([companyId])
+  @@index([status])
+  @@index([dueDate])
+  @@map("invoices")
+}
+
+// ==========================================
+// CONTRATOS & ASSINATURA ELETRÔNICA
+// ==========================================
+
+model Document {
+  id            String         @id @default(cuid())
+  code          String         @unique // Hash pesquisável (ex: CTR-7F3A9C)
+  companyId     String
+  company       Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId     String?
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  type          DocumentType   @default(CONTRACT)
+  title         String
+  description   String?
+  // Arquivos privados no Cloudinary (acesso só por URL assinada temporária)
+  filePublicId  String
+  fileResource  String         @default("raw")
+  signedPublicId String?
+  fileName      String?
+  fileSize      Int?
+  mimeType      String?
+  sha256        String // Hash SHA-256 do arquivo original
+  signedSha256  String? // Hash SHA-256 do PDF final assinado
+  status        DocumentStatus @default(PENDING_SIGNATURE)
+  signedAt      DateTime?
+  uploadedById  String?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  signature     DocumentSignature?
+  signatureCodes SignatureCode[]
+
+  @@index([companyId])
+  @@index([status])
+  @@map("documents")
+}
+
+model DocumentSignature {
+  id                 String   @id @default(cuid())
+  documentId         String   @unique
+  document           Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  contactId          String
+  contact            Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  signaturePublicId  String
+  sha256AtSign       String
+  consentText        String
+  ip                 String?
+  userAgent          String?
+  signerName         String
+  signerDocument     String?
+  signerPhone        String?
+  otpVerified        Boolean  @default(false)
+  signedAt           DateTime @default(now())
+
+  @@index([contactId])
+  @@map("document_signatures")
+}
+
+/// Código de confirmação (enviado por WhatsApp) exigido para assinar
+model SignatureCode {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  contactId  String
+  contact    Contact  @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  codeHash   String
+  attempts   Int      @default(0)
+  usedAt     DateTime?
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+
+  @@index([documentId, contactId])
+  @@map("signature_codes")
+}
+
+// ==========================================
+// CHAMADOS
+// ==========================================
+
+model Ticket {
+  id              String         @id @default(cuid())
+  code            String         @unique // Hash pesquisável (ex: CH-7F3A9C)
+  companyId       String
+  company         Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  projectId       String?
+  project         Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  openedById      String?
+  openedBy        Contact?       @relation(fields: [openedById], references: [id], onDelete: SetNull)
+  type            TicketType     @default(CHANGE)
+  priority        TicketPriority @default(NORMAL)
+  status          TicketStatus   @default(OPEN)
+  title           String
+  description     String
+  slaDueAt        DateTime // Prazo da primeira resposta
+  firstResponseAt DateTime?
+  slaAlertSentAt  DateTime?
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  messages        TicketMessage[]
+
+  @@index([companyId])
+  @@index([status])
+  @@index([slaDueAt])
+  @@map("tickets")
+}
+
+model TicketMessage {
+  id          String        @id @default(cuid())
+  ticketId    String
+  ticket      Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  authorId    String?
+  author      User?         @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorType  MessageAuthor
+  authorName  String
+  body        String
+  isInternal  Boolean       @default(false) // Nota interna (invisível ao cliente)
+  createdAt   DateTime      @default(now())
+
+  attachments TicketAttachment[]
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_messages")
+}
+
+model TicketAttachment {
+  id        String        @id @default(cuid())
+  messageId String
+  message   TicketMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  publicId  String
+  resource  String        @default("raw")
+  fileName  String
+  fileSize  Int
+  mimeType  String
+  sha256    String
+  createdAt DateTime      @default(now())
+
+  @@map("ticket_attachments")
+}
+
+// ==========================================
+// AUDITORIA DE AUTOMAÇÕES
+// ==========================================
+
+model CronRun {
+  id         String   @id @default(cuid())
+  job        String
+  success    Boolean
+  summary    Json?
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+
+  @@index([job, startedAt])
+  @@map("cron_runs")
+}
+
+/// Limite de tentativas do Better Auth (login, reset de senha) persistido no banco,
+/// para funcionar entre instâncias serverless da Vercel.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+
+  @@map("rate_limit")
+}
